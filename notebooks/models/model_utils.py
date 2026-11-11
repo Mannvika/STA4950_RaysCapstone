@@ -1,5 +1,5 @@
 """Helpers shared by the model notebooks: the baseline whiff models, the venue GLM,
-the venue XGBoost model and the indirect effect.
+the venue XGBoost model, the indirect effect, the pitcher park ranking and the park fit.
 
 Import the names a notebook needs, for example:
     from model_utils import fit_baseline_models, add_baseline_predictions
@@ -38,6 +38,11 @@ DEPTHS = ['LF Depth (ft)', 'LCF Depth (ft)', 'CF Depth (ft)', 'RCF Depth (ft)', 
 def logit(p):
     # Log-odds of a probability
     return np.log(p / (1 - p))
+
+
+def sigmoid(x):
+    # Probability from log-odds (the inverse of logit)
+    return 1 / (1 + np.exp(-x))
 
 
 def new_rate(p, beta):
@@ -98,7 +103,55 @@ def add_baseline_predictions(swings, models):
     return model_swings
 
 
-# 4. Venue features
+# 4. Same-pitcher shape shifts
+# Each trait's deviation from the pitcher's own average for that pitch type and season
+DEV = [c.replace('_z', '_dev') for c in CANDIDATES]
+
+
+def add_shape_shifts(model_swings, models):
+    # Adds pitcher_key, the DEV columns and shape_logit in place, and returns the shape coefficients.
+    # The data has no numeric pitcher ID, so a pitcher is identified by name and throwing hand
+    model_swings['pitcher_key'] = model_swings['pitcher'] + ' (' + model_swings['pitcherthrows'] + ')'
+    pitcher_mean = model_swings.groupby(['pitcher_key', 'pitchname', 'season'])[CANDIDATES].transform('mean')
+    for z_col, dev_col in zip(CANDIDATES, DEV):
+        model_swings[dev_col] = model_swings[z_col] - pitcher_mean[z_col]
+
+    # Baseline coefficient of each trait per pitch type (0 for traits the baseline did not select)
+    shape_coefs = pd.DataFrame({p: m.params.reindex(CANDIDATES).fillna(0) for p, m in models.items()}).T
+
+    # Log-odds effect of the swing's shape shift, so removing it gives the pitcher's own average shape
+    model_swings['shape_logit'] = sum(model_swings[dev_col] * model_swings['pitchname'].map(shape_coefs[z_col])
+                                      for z_col, dev_col in zip(CANDIDATES, DEV))
+    return shape_coefs
+
+
+# 5. Neutral pitcher and park adjustments (pitcher park ranking and park fit)
+PARK_COLS = ['direct_logit', 'indirect_logit', 'total_logit']
+
+
+def add_neutral_prediction(model_swings, models):
+    # Adds the shape shifts (add_shape_shifts) and the neutral log-odds and probability in place:
+    # each pitch at the pitcher's own average shape, thrown by a visiting pitcher (home-team edge removed)
+    add_shape_shifts(model_swings, models)
+    home_coef = model_swings['pitchname'].map({p: m.params['home_pitcher'] for p, m in models.items()})
+    model_swings['neutral_logit'] = (model_swings['base_logit'] - home_coef * model_swings['home_pitcher']
+                                     - model_swings['shape_logit'])
+    model_swings['neutral_p'] = sigmoid(model_swings['neutral_logit'])
+
+
+def load_park_adjustments(path, model_swings, season):
+    # Direct, indirect and total park adjustments (log-odds), one row per pitch type and park, recentered
+    # so the swing-weighted average park in `season` is 0 for each pitch type
+    adj = pd.read_csv(path)[['pitchname', 'venue_id', 'venue_label'] + PARK_COLS]
+    n = model_swings[model_swings['season'] == season].groupby(['pitchname', 'venue_id']).size().rename('n')
+    adj = adj.join(n, on=['pitchname', 'venue_id']).fillna({'n': 0})
+    for col in PARK_COLS:
+        center = (adj[col] * adj['n']).groupby(adj['pitchname']).sum() / adj.groupby('pitchname')['n'].sum()
+        adj[col] -= adj['pitchname'].map(center)
+    return adj.drop(columns='n')
+
+
+# 6. Venue features
 def add_depth_features(model_swings):
     # Adds two columns in place. Average OF depth: the mean of the five outfield depths
     model_swings['Avg OF Depth (ft)'] = model_swings[DEPTHS].mean(axis=1)
@@ -109,7 +162,7 @@ def add_depth_features(model_swings):
                                                model_swings['LF Depth (ft)'], model_swings['RF Depth (ft)'])
 
 
-# 5. Venue GLM
+# 7. Venue GLM
 def fit_venue_glm(d, formula, cluster=True):
     # Binomial GLM with the baseline log-odds as a fixed offset, so venue coefficients are shifts from the baseline
     model = smf.glm(formula, data=d, family=sm.families.Binomial(), offset=d['base_logit'])
@@ -126,7 +179,7 @@ def predict_venue_glm(fit, d):
     return fit.predict(d, offset=d['base_logit'])
 
 
-# 6. Leave-one-park-out validation
+# 8. Leave-one-park-out validation
 def park_folds(d):
     # Each park in turn is the test set and the other parks are the training set
     for vid in d['venue_id'].unique():
@@ -167,7 +220,7 @@ def lopo_table(df, pitch_types):
     return t
 
 
-# 7. Feature-combination search
+# 9. Feature-combination search
 def run_combo_search(combos, score_combo, path):
     # Reload saved results when they cover exactly these feature sets
     combo_names = {' + '.join(c) for c in combos}
@@ -197,7 +250,7 @@ def make_combo_table(combo_cv, pitch_types, full_label, full_improvement, avg_pi
     return table.sort_values(avg_col, ascending=False)
 
 
-# 8. Charts
+# 10. Charts
 def style_panel(ax, title, fontsize=10):
     # Presentation style for one panel: bold left-aligned title, no top or right border
     ax.set_title(title, loc='left', fontsize=fontsize, fontweight='bold', color=NAVY)
@@ -267,4 +320,26 @@ def plot_park_bars(adj, pitch_types, figsize, xlabel):
         ax.tick_params(axis='y', labelsize=7)
         style_panel(ax, PITCH_NAMES[p])
     fig.supxlabel(xlabel, color=GRAY)
+    plt.show()
+
+
+# Shorter labels for the longest park names, for slide figures
+SHORT_PARK = {'George M. Steinbrenner Field': 'Steinbrenner Field', 'Oriole Park at Camden Yards': 'Camden Yards',
+              'Great American Ball Park': 'Great American', 'American Family Field': 'American Family'}
+
+
+def short_park(park):
+    return SHORT_PARK.get(park, park)
+
+
+def style_axes(ax):
+    # Slide-figure style: no top or right border, light axis lines, gray tick labels
+    ax.spines[['top', 'right']].set_visible(False)
+    ax.spines[['left', 'bottom']].set_color(RULE)
+    ax.tick_params(colors=GRAY, labelsize=8)
+
+
+def save_fig(fig, path):
+    # Saved at the figure's own size (slide size) and 200 dpi, then shown
+    fig.savefig(path, dpi=200)
     plt.show()

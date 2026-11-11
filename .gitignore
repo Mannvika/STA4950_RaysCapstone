@@ -6,3 +6,7 @@ notes/
 presentation_figures.ipynb
 figures/
 outputs/
+
+# Pre-pipeline versions of the notebooks, kept locally for reference
+*_old.ipynb
+__pycache__/

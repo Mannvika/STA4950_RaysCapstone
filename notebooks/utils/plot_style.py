@@ -1,6 +1,6 @@
-"""Chart colors shared by every notebook (EDA notebooks here and the model notebooks in models/).
+"""Chart colors shared by every notebook (EDA, model and paper figures).
 
-eda_utils.py and models/model_utils.py import from this file, so change colors here only.
+eda_utils.py and model_utils.py import from this file, so change colors here only.
 Restart the notebook kernel after editing this file so the change is picked up.
 """
 import matplotlib as mpl

@@ -1,14 +1,12 @@
 """Helpers shared by the model notebooks: the baseline whiff models, the venue GLM,
 the venue XGBoost model, the indirect effect, the pitcher park ranking and the park fit.
 
-Import the names a notebook needs, for example:
+Put this folder on the path, then import the names a notebook needs, for example:
+    sys.path.append('../utils')
     from model_utils import fit_baseline_models, add_baseline_predictions
 
 Restart the notebook kernel after editing this file so the change is picked up.
 """
-import sys
-from pathlib import Path
-
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
@@ -16,8 +14,7 @@ import statsmodels.api as sm
 import statsmodels.formula.api as smf
 import xgboost as xgb
 
-# Chart colors live in notebooks/plot_style.py, one folder up, so the EDA notebooks share them
-sys.path.append(str(Path(__file__).resolve().parent.parent))
+# Chart colors live in plot_style.py in this folder, shared with the EDA notebooks
 from plot_style import NAVY, BLUE, GOLD, GRAY, RULE
 
 # 1. Shared constants

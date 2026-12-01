@@ -1,6 +1,7 @@
-"""Helpers shared by the EDA notebooks in this folder.
+"""Helpers shared by the EDA notebooks in eda/ and the paper figures.
 
-Import the names a notebook needs, for example:
+Put this folder on the path, then import the names a notebook needs, for example:
+    sys.path.append('../utils')
     from eda_utils import aggregate_by_venue, top_by_abs
 
 Restart the notebook kernel after editing this file so the change is picked up.

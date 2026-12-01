@@ -1,12 +1,33 @@
-data/*.csv
-claude.md
-.docx
-notes/
-.vscode/
-presentation_figures.ipynb
+# Data, generated outputs and figures (kept local)
+data/*
 figures/
 outputs/
 
+# Local notes and docs
+notes/
+claude.md
+CLAUDE.md
+*.docx
+presentation_figures.ipynb
+
 # Pre-pipeline versions of the notebooks, kept locally for reference
 *_old.ipynb
+
+# Python and Jupyter
 __pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+
+# Environments and secrets
+.venv/
+venv/
+env/
+.env
+
+# Editors and OS files
+.vscode/
+.idea/
+.claude/settings.local.json
+.DS_Store
+Thumbs.db
+desktop.ini

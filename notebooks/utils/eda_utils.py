@@ -4,7 +4,7 @@ Put this folder on the path, then import the names a notebook needs, for example
     sys.path.append('../utils')
     from eda_utils import aggregate_by_venue, top_by_abs
 
-Restart the notebook kernel after editing this file so the change is picked up.
+Restart the notebook kernel after editing this file so all changes are picked up.
 """
 import matplotlib.pyplot as plt
 import numpy as np

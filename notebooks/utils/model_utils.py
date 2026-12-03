@@ -5,7 +5,7 @@ Put this folder on the path, then import the names a notebook needs, for example
     sys.path.append('../utils')
     from model_utils import fit_baseline_models, add_baseline_predictions
 
-Restart the notebook kernel after editing this file so the change is picked up.
+Restart the notebook kernel after editing this file so all changes are picked up.
 """
 import numpy as np
 import pandas as pd
